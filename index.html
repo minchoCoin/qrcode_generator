@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>고급 QR Code 생성기 (SVG/PNG, 투명배경)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- NEW: qr-code-styling 라이브러리 (SVG 지원) -->
+    <script src="https://unpkg.com/qr-code-styling@1.6.0/lib/qr-code-styling.js"></script>
+    <style>
+        /* Inter 폰트 (Tailwind 기본) */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* QR 코드 컨테이너 스타일 */
+        #qrcode {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 256px; /* 최소 높이 확보 */
+            padding: 1rem;
+            border: 2px dashed #d1d5db; /* gray-300 */
+            border-radius: 0.5rem; /* rounded-lg */
+            background-color: #f9fafb; /* gray-50 */
+            transition: all 0.3s ease;
+        }
+        /* 생성된 QR 코드 (이미지 또는 캔버스) 스타일 */
+        #qrcode img,
+        #qrcode canvas {
+            border-radius: 0.25rem; /* rounded-md */
+        }
+        /* 컬러 피커의 기본 크기 조정 */
+        input[type="color"] {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 42px; /* p-2.5 와 유사한 높이 */
+            padding: 0;
+            border: 1px solid #d1d5db; /* gray-300 */
+            border-radius: 0.5rem; /* rounded-lg */
+            cursor: pointer;
+            overflow: hidden; /* 테두리 안으로 색상이 들어가도록 */
+        }
+        input[type="color"]::-webkit-color-swatch {
+            border: none;
+            padding: 0;
+        }
+        input[type="color"]::-moz-color-swatch {
+            border: none;
+            padding: 0;
+        }
+        /* 비활성화된 UI 스타일 */
+        .disabled-ui {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-white p-6 sm:p-8 rounded-xl shadow-2xl w-full max-w-lg">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">
+            QR Code 생성기
+        </h1>
+
+        <h5 class="text-center text-gray-800 mb-6">
+            For more styling: <a href="https://qr-code-styling.com/" target="_blank" class="text-blue-600 underline">qr-code-styling.com</a>
+        </h5>
+
+        <!-- 텍스트 입력 및 생성 버튼 -->
+        <div class="space-y-4 mb-6">
+            <label for="text-input" class="block text-sm font-medium text-gray-700">텍스트 또는 URL</label>
+            <textarea id="text-input" rows="3" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 transition" placeholder="여기에 텍스트 또는 URL을 입력하세요..."></textarea>
+            <button id="generate-btn" class="w-full bg-blue-600 text-white p-3 rounded-lg font-semibold hover:bg-blue-700 transition shadow-md">
+                QR 코드 생성/업데이트
+            </button>
+        </div>
+
+        <!-- 옵션 패널 -->
+        <details class="mb-6" open>
+            <summary class="cursor-pointer text-lg font-semibold text-gray-700">고급 옵션</summary>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
+                <!-- 크기 -->
+                <div>
+                    <label for="size-input" class="block text-sm font-medium text-gray-700 mb-1">크기 (px)</label>
+                    <input type="number" id="size-input" value="256" min="64" max="1024" class="w-full p-2.5 border border-gray-300 rounded-lg">
+                </div>
+                <!-- 오류 복원 수준 -->
+                <div>
+                    <label for="correct-level-input" class="block text-sm font-medium text-gray-700 mb-1">오류 복원 수준</label>
+                    <select id="correct-level-input" class="w-full p-2.5 border border-gray-300 rounded-lg bg-white">
+                        <option value="L">Low (7%)</option>
+                        <option value="M" selected>Medium (15%)</option>
+                        <option value="Q">Quartile (25%)</option>
+                        <option value="H">High (30%)</option>
+                    </select>
+                </div>
+                <!-- 어두운 색 -->
+                <div>
+                    <label for="color-dark-input" class="block text-sm font-medium text-gray-700 mb-1">어두운 색</label>
+                    <input type="color" id="color-dark-input" value="#000000" class="w-full rounded-lg">
+                </div>
+                <!-- 밝은 색 (투명 옵션 포함) -->
+                <div id="color-light-wrapper">
+                    <label for="color-light-input" class="block text-sm font-medium text-gray-700 mb-1">밝은 색</label>
+                    <input type="color" id="color-light-input" value="#ffffff" class="w-full rounded-lg">
+                </div>
+            </div>
+
+            <!-- 투명 배경 옵션 -->
+            <div class="mt-4">
+                <div class="flex items-center">
+                    <input id="transparent-checkbox" type="checkbox" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                    <label for="transparent-checkbox" class="ml-2 block text-sm font-medium text-gray-800">배경 투명하게 만들기</label>
+                </div>
+                <!-- 경고 메시지 -->
+                <p id="transparency-warning" class="hidden text-xs text-red-600 mt-2">
+                    경고: 투명한 배경은 어두운 표면 위에서 스캔이 실패할 수 있습니다.
+                </p>
+            </div>
+        </details>
+
+        <!-- QR 코드 표시 영역 -->
+        <div id="qrcode" class="w-full max-w-xs sm:max-w-sm mx-auto mb-6">
+            <!-- QR 코드가 여기에 생성됩니다 -->
+        </div>
+
+        <!-- 동작 버튼 (저장, 지우기) -->
+        <div class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button id="download-png-btn" disabled class="w-full bg-green-600 text-white p-3 rounded-lg font-semibold hover:bg-green-700 transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                    PNG로 저장
+                </button>
+                <button id="download-svg-btn" disabled class="w-full bg-indigo-600 text-white p-3 rounded-lg font-semibold hover:bg-indigo-700 transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                    SVG로 저장
+                </button>
+            </div>
+            <button id="clear-btn" disabled class="w-full bg-gray-500 text-white p-3 rounded-lg font-semibold hover:bg-gray-600 transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                지우기
+            </button>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // DOM 요소 가져오기
+        const qrcodeContainer = document.getElementById('qrcode');
+        const textInput = document.getElementById('text-input');
+        const generateBtn = document.getElementById('generate-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const downloadPngBtn = document.getElementById('download-png-btn');
+        const downloadSvgBtn = document.getElementById('download-svg-btn');
+        const sizeInput = document.getElementById('size-input');
+        const colorDarkInput = document.getElementById('color-dark-input');
+        const colorLightInput = document.getElementById('color-light-input');
+        const correctLevelInput = document.getElementById('correct-level-input');
+        const transparentCheckbox = document.getElementById('transparent-checkbox');
+        const transparencyWarning = document.getElementById('transparency-warning');
+        const colorLightWrapper = document.getElementById('color-light-wrapper');
+
+        // QRCodeStyling 인스턴스를 저장할 변수
+        let qrCodeStylingInstance = null;
+
+        // 버튼 상태 업데이트 함수
+        function updateButtonStates(isGenerated) {
+            downloadPngBtn.disabled = !isGenerated;
+            downloadSvgBtn.disabled = !isGenerated;
+            clearBtn.disabled = !isGenerated;
+        }
+
+        // 투명도 옵션 UI 처리
+        function toggleTransparency() {
+            const isTransparent = transparentCheckbox.checked;
+            if (isTransparent) {
+                colorLightWrapper.classList.add('disabled-ui');
+                transparencyWarning.classList.remove('hidden');
+            } else {
+                colorLightWrapper.classList.remove('disabled-ui');
+                transparencyWarning.classList.add('hidden');
+            }
+        }
+
+        // QR 코드 생성 또는 업데이트 함수
+        function generateOrUpdateQRCode() {
+            const text = textInput.value.trim();
+            if (!text) {
+                // 간단한 피드백 (alert 대신)
+                textInput.placeholder = "내용을 입력해주세요!";
+                textInput.classList.add('border-red-500');
+                return;
+            }
+            textInput.classList.remove('border-red-500');
+            textInput.placeholder = "여기에 텍스트 또는 URL을 입력하세요...";
+
+            // 옵션 가져오기
+            const size = parseInt(sizeInput.value, 10) || 256;
+            const colorDark = colorDarkInput.value;
+            const isTransparent = transparentCheckbox.checked;
+            const colorLight = isTransparent ? 'transparent' : colorLightInput.value;
+            const correctLevel = correctLevelInput.value; // 'L', 'M', 'Q', 'H'
+
+            const options = {
+                width: size,
+                height: size,
+                data: text,
+                margin: 10, // QR 코드 여백 (Quiet Zone)
+                qrOptions: {
+                    errorCorrectionLevel: correctLevel
+                },
+                dotsOptions: {
+                    color: colorDark,
+                    type: 'square' // 'rounded', 'dot', 'classy' 등도 가능
+                },
+                backgroundOptions: {
+                    color: colorLight
+                }
+            };
+
+            try {
+                if (qrCodeStylingInstance) {
+                    // 기존 인스턴스가 있으면 업데이트
+                    qrCodeStylingInstance.update(options);
+                } else {
+                    // 새 인스턴스 생성
+                    qrCodeStylingInstance = new QRCodeStyling(options);
+                    qrcodeContainer.innerHTML = ''; // 이전 내용물(있다면) 비우기
+                    qrCodeStylingInstance.append(qrcodeContainer);
+                }
+                
+                // 버튼 활성화
+                updateButtonStates(true);
+
+            } catch (error) {
+                console.error("QR 코드 생성 오류:", error);
+                qrcodeContainer.innerHTML = "<p class='text-red-500'>QR 코드 생성에 실패했습니다. 입력값을 확인해주세요.</p>";
+                updateButtonStates(false);
+            }
+        }
+
+        // QR 코드 지우기 함수
+        function clearQRCode() {
+            if (qrCodeStylingInstance) {
+                qrcodeContainer.innerHTML = ''; // DOM에서 제거
+                qrCodeStylingInstance = null; // 인스턴스 참조 제거
+            }
+            textInput.value = ''; // 입력 필드 비우기
+            updateButtonStates(false); // 버튼 비활성화
+        }
+
+        // PNG 다운로드
+        function downloadPNG() {
+            if (!qrCodeStylingInstance) return;
+            qrCodeStylingInstance.download({ name: 'qrcode', extension: 'png' });
+        }
+
+        // SVG 다운로드
+        function downloadSVG() {
+            if (!qrCodeStylingInstance) return;
+            qrCodeStylingInstance.download({ name: 'qrcode', extension: 'svg' });
+        }
+
+        // 이벤트 리스너 연결
+        generateBtn.addEventListener('click', generateOrUpdateQRCode);
+        clearBtn.addEventListener('click', clearQRCode);
+        downloadPngBtn.addEventListener('click', downloadPNG);
+        downloadSvgBtn.addEventListener('click', downloadSVG);
+        transparentCheckbox.addEventListener('change', toggleTransparency);
+
+        // 초기 상태 설정
+        updateButtonStates(false);
+        toggleTransparency(); // 투명도 UI 초기 상태 설정
+    </script>
+
+</body>
+</html>
