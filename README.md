@@ -2,6 +2,6 @@
 qrcode_generator
 
 # Library
-- [qrcodejs](https://github.com/davidshimjs/qrcodejs)
+- [qr-code-styling.js](https://github.com/kozakdenys/qr-code-styling)
 
 ![image](example.PNG)
